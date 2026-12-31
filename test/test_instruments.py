@@ -55,6 +55,32 @@ def test_load_common():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("raw_mask", [True, False])
+def test_load_fits_trims_only_raw_masks(tmp_path, raw_mask):
+    instr = instrument_info.load_instrument(None)
+    instr.info.update(
+        prescan_x=1, overscan_x=2, prescan_y=2, overscan_y=1, orientation=1
+    )
+    pixels = np.arange(48, dtype=np.int16).reshape(6, 8)
+    path = tmp_path / "frame.fits"
+    fits.writeto(path, pixels)
+
+    mask = np.zeros_like(pixels, dtype=bool)
+    mask[0, 0] = True  # Outside the science region
+    mask[2, 2] = True
+    mask[3, 4] = True
+    expected = np.rot90(mask[2:-1, 1:-2], -1).copy()
+    supplied = mask if raw_mask else expected.copy()
+    supplied.flags.writeable = False
+
+    data, _ = instr.load_fits(path, "COMMON", mask=supplied)
+
+    np.testing.assert_array_equal(data.data, np.rot90(pixels[2:-1, 1:-2], -1))
+    np.testing.assert_array_equal(data.mask, expected)
+    assert not np.shares_memory(data.mask, supplied)
+
+
+@pytest.mark.unit
 def test_load_instrument(supported_instrument):
     instr = instrument_info.load_instrument(supported_instrument)
     assert isinstance(instr, common.Instrument)

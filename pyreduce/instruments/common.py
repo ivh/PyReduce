@@ -416,7 +416,8 @@ class Instrument:
         extension : int
             data extension of the FITS file to load
         mask : array, optional
-            mask to add to the data
+            Mask in output coordinates. For a single extension, a mask with
+            the raw frame shape is also accepted when the shapes differ.
         header_only : bool, optional
             only load the header, not the data
         dtype : str, optional
@@ -491,6 +492,14 @@ class Instrument:
         # masks into it, which must not leak into (possibly read-only) shared
         # bad pixel mask
         if mask is not None:
+            # Masks loaded separately by the pipeline are already in output
+            # coordinates. Only transform a mask that matches the raw frame.
+            if (
+                amp_extensions is None
+                and np.shape(mask) != data.shape
+                and np.shape(mask) == hdu[extension].data.shape[-2:]
+            ):
+                mask = clipnflip(mask, header)
             mask = np.array(mask, dtype=bool)
         data = np.ma.masked_array(data, mask=mask)
 
